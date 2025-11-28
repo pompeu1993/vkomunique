@@ -1,0 +1,22 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider  = "prisma-client-js"
+  interface = "sync"
+}
+
+model RegistrationAttempt {
+  id          String   @id @default(uuid())
+  phoneNumber String
+  targetUrl   String
+  status      String // "PENDING", "SUCCESS", or "FAILURE"
+  errorReason String?
+  gifUrl      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("registration_attempts")
+}

@@ -1,0 +1,6 @@
+selenium
+boto3
+prisma
+python-dotenv
+Pillow
+undetected-chromedriver

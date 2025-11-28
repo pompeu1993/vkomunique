@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  worker:
+    build: .
+    volumes:
+      - ./src:/app/src
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - komunique-minio
+      - sqs-local-container
+    command: python src/main.py
+    networks:
+      - komunique-app-network
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: bets_automation
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - komunique-app-network
+
+  komunique-minio:
+    image: minio/minio:latest
+    container_name: komunique-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # MinIO Console
+    networks:
+      - komunique-app-network
+
+  sqs-local-container:
+    hostname: sqs-local-container
+    container_name: sqs-local-container
+    image: 'softwaremill/elasticmq-native:1.3.6'
+    ports:
+      - "9324:9324"
+      - "9325:9325"
+    restart: unless-stopped
+    volumes:
+      - "./sqs/custom.conf:/opt/elasticmq.conf"
+    networks:
+      - komunique-app-network
+
+volumes:
+  postgres_data:
+  minio-data:
+
+
+networks:
+  komunique-app-network:
+    driver: bridge
