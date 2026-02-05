@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Registration Form</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; }
+        input { padding: 8px; width: 100%; max-width: 300px; }
+        button { padding: 10px 20px; background-color: #28a745; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Cadastro de Teste</h1>
+    <form action="/submit" method="POST" onsubmit="alert('Formulário enviado!'); return false;">
+        <div class="form-group">
+            <label for="phone">Celular:</label>
+            <input type="tel" id="phone" name="celular" placeholder="(00) 00000-0000">
+        </div>
+        <div class="form-group">
+            <label for="password">Senha:</label>
+            <input type="password" id="password" name="password">
+        </div>
+        <div class="form-group">
+            <label for="confirm_password">Confirmar Senha:</label>
+            <input type="password" id="confirm_password" name="confirm_password">
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" name="terms"> Aceito os termos e condições
+            </label>
+        </div>
+        <button type="submit">Registrar</button>
+    </form>
+</body>
+</html>

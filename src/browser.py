@@ -69,6 +69,11 @@ class BrowserAutomation:
 
     def start_recording(self):
         """Starts the recording thread."""
+        # Prevent starting recording multiple times
+        if self.recording or (self.record_thread and self.record_thread.is_alive()):
+            logger.warning("Recording already active, skipping start")
+            return
+            
         self.frames = []
         self.recording = True
         self.record_thread = threading.Thread(target=self._record_loop)
@@ -96,9 +101,16 @@ class BrowserAutomation:
         action.click()
         action.perform()
 
+    def generate_password(self, length=12):
+        """Generates a strong random password."""
+        import string
+        chars = string.ascii_letters + string.digits + "!@#$%^&*"
+        return ''.join(random.choice(chars) for _ in range(length))
+
     def perform_registration(self, url, phone_number):
         """
         Navigates to the URL and attempts to register.
+        Handles generic forms by looking for common input types.
         """
         if not self.driver:
             raise Exception("Browser not started")
@@ -113,46 +125,133 @@ class BrowserAutomation:
             time.sleep(random.uniform(2, 4))
             
             if "google.com" in url:
+                # ... (Google logic kept for testing/demo) ...
                 logger.info("Detected Google URL, performing search...")
                 wait = WebDriverWait(self.driver, 10)
-                # Google's search input usually has name='q'
                 search_box = wait.until(EC.presence_of_element_located((By.NAME, "q")))
-                
-                # Use human typing
                 self.human_type(search_box, phone_number)
-                
-                # Use human click on submit if possible, or just submit
-                # For Google search, usually pressing enter is natural, but let's try to find the button for demo
-                # or just submit via element which is also fine.
                 search_box.submit()
-                
-                # Wait for results
                 wait.until(EC.presence_of_element_located((By.ID, "search")))
                 logger.info(f"Search for '{phone_number}' completed.")
-                
-                # Find first result (usually h3 inside a)
                 first_result = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "h3")))
-                logger.info(f"Found first result: {first_result.text}")
-                
-                # Click first result
                 self.human_click(first_result)
-                
-                # Wait for new page load (simple check)
                 time.sleep(3)
-                logger.info(f"Entered page: {self.driver.title}")
-                
-                # Scroll to 3rd section
                 self.scroll_to_section(3)
-                
                 return True
 
-            # TODO: Implement specific logic for finding form elements for other sites.
-            # This is a generic placeholder as the specific selectors depend on the target site.
+            # --- Gemini Vision AI Registration Loop ---
+            logger.info("Starting AI-driven registration loop...")
+            from ai_form_analyzer import FormAnalyzer
             
-            # For now, we simulate a delay
-            time.sleep(5)
+            max_steps = 10
+            step = 0
+            password = self.generate_password() # Generate once to use consistently
             
-            return True
+            while step < max_steps:
+                step += 1
+                logger.info(f"--- Step {step}/{max_steps} ---")
+                
+                # Capture screenshot for visual analysis
+                screenshot_bytes = self.driver.get_screenshot_as_png()
+                
+                analyzer = FormAnalyzer(self.driver.page_source, screenshot_bytes)
+                if not analyzer.api_key:
+                    logger.error("GEMINI_API_KEY not found! Aborting.")
+                    return False
+
+                result = analyzer.analyze_form()
+                if not result:
+                    logger.warning("AI analysis returned None. Retrying...")
+                    time.sleep(2)
+                    continue
+
+                page_state = result.get("page_state", "unknown")
+                logger.info(f"AI detected page state: {page_state}")
+                
+                # 1. Check for Success
+                if page_state == "success" or result.get("completion_detected"):
+                    logger.info("SUCCESS! Registration completed.")
+                    return True
+                
+                # 2. Check for Error
+                if page_state == "error":
+                    error_msg = result.get("error_message", "Unknown error")
+                    logger.error(f"Registration failed with error on page: {error_msg}")
+                    # We could return False here, or try to recover. For now, let's fail.
+                    return False
+
+                # 3. Handle Obstacles (highest priority)
+                obstacles = result.get("obstacles", [])
+                if obstacles:
+                    logger.info(f"Found {len(obstacles)} obstacles.")
+                    for obs in obstacles:
+                        selector = obs.get("close_selector")
+                        if selector:
+                            try:
+                                logger.info(f"Closing obstacle: {obs.get('description')} ({selector})")
+                                btn = self.driver.find_element(By.CSS_SELECTOR, selector)
+                                self.human_click(btn)
+                                time.sleep(1)
+                            except Exception as e:
+                                logger.warning(f"Failed to close obstacle: {e}")
+                    # Reload/Re-analyze after closing obstacles
+                    time.sleep(2)
+                    continue 
+
+                # 4. Interact with Form Fields
+                fields = result.get("fields", {})
+                
+                # Phone
+                if fields.get("phone"):
+                    try:
+                        el = self.driver.find_element(By.CSS_SELECTOR, fields["phone"])
+                        # Only type if empty
+                        if not el.get_attribute("value"):
+                            logger.info(f"Filling phone: {phone_number}")
+                            self.human_click(el)
+                            el.clear()
+                            self.human_type(el, phone_number)
+                    except Exception as e:
+                        logger.warning(f"Error filling phone: {e}")
+
+                # Password
+                if fields.get("password"):
+                    try:
+                        el = self.driver.find_element(By.CSS_SELECTOR, fields["password"])
+                        if not el.get_attribute("value"):
+                            logger.info("Filling password...")
+                            self.human_click(el)
+                            self.human_type(el, password)
+                    except Exception as e:
+                        logger.warning(f"Error filling password: {e}")
+
+                # Terms
+                if fields.get("terms_checkbox"):
+                    try:
+                        el = self.driver.find_element(By.CSS_SELECTOR, fields["terms_checkbox"])
+                        if not el.is_selected():
+                            logger.info("Accepting terms...")
+                            self.human_click(el)
+                    except Exception as e:
+                        logger.warning(f"Error checking terms: {e}")
+
+                # Submit
+                if fields.get("submit_btn"):
+                    try:
+                        el = self.driver.find_element(By.CSS_SELECTOR, fields["submit_btn"])
+                        logger.info("Clicking submit button...")
+                        self.human_click(el)
+                        # Wait for navigation/action
+                        time.sleep(5)
+                    except Exception as e:
+                        logger.warning(f"Error clicking submit: {e}")
+                
+                # Wait before next loop iteration
+                time.sleep(3)
+
+            logger.warning("Max steps reached without success confirmation.")
+            return False
+
         except Exception as e:
             logger.error(f"Error during registration: {e}")
             return False
@@ -181,19 +280,18 @@ class BrowserAutomation:
 
     def capture_gif(self, attempt_id):
         """
-        Saves the captured frames as a GIF.
+        Saves the captured frames as a GIF in the evidence folder.
         """
         if not self.frames:
             logger.warning("No frames captured.")
             return None
-
-        filename = f"evidence_{attempt_id}.gif"
-        path = f"/tmp/{filename}"
         
-        # Ensure /tmp exists (on Windows it might be different, but let's stick to the path or adjust)
-        # Actually, for Windows local dev, /tmp might not exist. Let's use a relative path or check.
-        if os.name == 'nt':
-            path = f"evidence_{attempt_id}.gif" # Save in current dir for Windows
+        # Create evidence folder if it doesn't exist
+        evidence_dir = "evidence"
+        os.makedirs(evidence_dir, exist_ok=True)
+        
+        filename = f"evidence_{attempt_id}.gif"
+        path = os.path.join(evidence_dir, filename)
         
         try:
             # Save as GIF
@@ -214,12 +312,16 @@ class BrowserAutomation:
     def upload_evidence_to_s3(self, attempt_id):
         """
         Uploads the evidence to S3 and returns the URL.
+        If S3 is not configured, it just saves the GIF locally.
         """
-        if not self.bucket_name:
-            logger.warning("S3_BUCKET_NAME not set, skipping upload.")
+        file_path = self.capture_gif(attempt_id)
+        if not file_path:
             return None
 
-        file_path = self.capture_gif(attempt_id)
+        if not self.bucket_name:
+            logger.warning("S3_BUCKET_NAME not set, skipping upload. GIF saved locally.")
+            return file_path
+
         s3_key = f"evidence/{os.path.basename(file_path)}"
         
         try:
